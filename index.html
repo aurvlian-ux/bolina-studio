@@ -1,1 +1,351 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+<title>Bolina Studio</title>
+<style>
+:root{--bg:#0b0b12;--glass:rgba(255,255,255,.07);--line:rgba(255,255,255,.12);
+--grad:linear-gradient(135deg,#8b5cf6,#ec4899);--txt:#f2f0ff;--dim:#9a96b8}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font-family:system-ui,sans-serif;overflow:hidden}
+button{font:inherit;color:inherit;border:0;background:none}
+button:active{opacity:.6}
+.app{display:flex;flex-direction:column;height:100vh;height:100dvh}
+.top{display:flex;align-items:center;gap:6px;padding:12px 14px}
+.logo{font-weight:700;font-size:18px;background:var(--grad);-webkit-background-clip:text;color:transparent;margin-right:auto}
+.ico{font-size:20px;padding:4px 10px;background:var(--glass);border-radius:12px}
+.export{background:var(--grad);padding:8px 18px;border-radius:20px;font-weight:600;font-size:14px;margin-left:6px}
+.stage{flex:1;min-height:0;display:grid;place-items:center;padding:6px 14px}
+.frame{position:relative;background:#000;border-radius:14px;overflow:hidden;border:1px solid var(--line)}
+.frame video{width:100%;height:100%;object-fit:contain}
+.frame video:not([src]){display:none}
+#textLayer{position:absolute;inset:0;pointer-events:none}
+#textLayer span{position:absolute;transform:translate(-50%,-50%);font-weight:700;text-align:center;
+white-space:nowrap;text-shadow:0 2px 8px rgba(0,0,0,.7);pointer-events:auto;touch-action:none;padding:4px 8px}
+#empty{position:absolute;inset:0;display:grid;place-items:center;color:var(--dim);font-size:13px;text-align:center;padding:20px;z-index:1}
+.controls{display:flex;align-items:center;justify-content:space-between;padding:6px 18px;font-size:12px;color:var(--dim)}
+.controls span{flex:1}
+#info{text-align:right}
+.play{width:44px;height:44px;border-radius:50%;background:var(--grad);font-size:16px;color:#fff;flex:none}
+.timeline{position:relative;height:118px;background:var(--glass);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.playhead{position:absolute;left:50%;top:4px;bottom:4px;width:2px;background:#fff;border-radius:2px;z-index:2}
+.scroller{height:100%;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
+.scroller::-webkit-scrollbar{display:none}
+.inner{position:relative;width:max-content;height:100%;display:flex;flex-direction:column;justify-content:center}
+.track{display:flex;align-items:center;height:60px;padding:0 50vw}
+.clip{height:56px;border-radius:8px;background:linear-gradient(135deg,#5b3fb5,#a03a85);border:2px solid transparent;overflow:hidden;font-size:11px;padding:6px;white-space:nowrap;flex:none}
+.clip.sel{border-color:#fff}
+.add{flex:none;width:46px;height:56px;margin-left:8px;border-radius:8px;background:#fff;color:#000;font-size:24px;font-weight:700}
+.textrow{position:relative;height:24px;margin-top:6px}
+.pill{position:absolute;top:0;height:22px;border-radius:6px;background:#2f6f8f;font-size:11px;padding:3px 6px;overflow:hidden;white-space:nowrap}
+#panel{display:none;padding:6px 18px;background:var(--glass);max-height:130px;overflow-y:auto}
+#panel label{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--dim);margin:4px 0}
+#panel label span{width:80px}
+#panel input{flex:1;accent-color:#a855f7}
+.tools{display:flex;gap:2px;overflow-x:auto;padding:8px 8px 14px;scrollbar-width:none}
+.tools::-webkit-scrollbar{display:none}
+.tools button{flex:none;min-width:66px;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:11px;color:var(--dim);padding:4px 6px;border-radius:12px}
+.tools i{font-style:normal;font-size:20px;width:40px;height:40px;display:grid;place-items:center;background:var(--glass);border-radius:12px}
+.tools button.on{color:#fff}
+.tools button.on i{background:var(--grad)}
+#toast{position:fixed;left:50%;bottom:130px;transform:translateX(-50%);background:rgba(0,0,0,.85);padding:8px 14px;border-radius:16px;font-size:13px;display:none;z-index:9}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <span class="logo">Bolina Studio</span>
+    <button class="ico" id="undoBtn">↩</button>
+    <button class="ico" id="redoBtn">↪</button>
+    <button id="exportBtn" class="export">Export</button>
+  </header>
+  <main class="stage" id="stage">
+    <div class="frame" id="frame">
+      <video id="video" playsinline></video>
+      <div id="textLayer"></div>
+      <div id="empty">Tap ＋ on the timeline to add a video</div>
+    </div>
+  </main>
+  <div class="controls">
+    <span id="time">0:00 / 0:00</span>
+    <button id="playBtn" class="play">▶</button>
+    <span id="info"></span>
+  </div>
+  <section class="timeline">
+    <div class="playhead"></div>
+    <div class="scroller" id="scroller">
+      <div class="inner">
+        <div class="track" id="track"></div>
+        <div class="textrow" id="textrow"></div>
+      </div>
+    </div>
+  </section>
+  <div id="panel"></div>
+  <nav class="tools" id="bar"></nav>
+  <div id="toast"></div>
+  <input type="file" id="file" accept="video/*" hidden />
+</div>
 
+<script>
+const $ = (id) => document.getElementById(id);
+const video = $("video"), scroller = $("scroller"), track = $("track");
+const bar = $("bar"), panel = $("panel"), frame = $("frame"), textrow = $("textrow"), tl = $("textLayer");
+const PPS = 60;
+const S = { clips: [], texts: [], t: 0, cur: 0, sel: 0, playing: false, ignore: false };
+const SPEEDS = [0.5, 1, 1.5, 2];
+const FILTERS = [
+  ["None", ""], ["Vivid", "contrast(1.2) saturate(1.5)"], ["B&W", "grayscale(1)"],
+  ["Warm", "sepia(.5) saturate(1.3)"], ["Cool", "hue-rotate(200deg) saturate(1.2)"],
+  ["Dream", "hue-rotate(250deg) saturate(1.3)"], ["Fade", "brightness(1.15) contrast(.85) saturate(1.2)"],
+];
+const RATIOS = [["9:16", 9, 16], ["16:9", 16, 9], ["1:1", 1, 1], ["4:5", 4, 5]];
+const COLORS = ["#ffffff", "#ffe14d", "#ff5c8a", "#7cf0ff", "#8b5cf6", "#000000"];
+const SLIDERS = [["br", "Brightness", 50, 150], ["co", "Contrast", 50, 150], ["sa", "Saturation", 50, 150],
+  ["sc", "Zoom", 100, 250], ["op", "Opacity", 10, 100], ["vol", "Volume", 0, 100]];
+let ratioI = 0, mode = "main";
+
+const dur = (c) => (c.out - c.in) / c.speed;
+const total = () => S.clips.reduce((a, c) => a + dur(c), 0);
+const startOf = (i) => S.clips.slice(0, i).reduce((a, c) => a + dur(c), 0);
+const fmt = (s) => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
+const cur = () => S.clips[S.sel];
+
+function toast(msg) {
+  const t = $("toast"); t.textContent = msg; t.style.display = "block";
+  clearTimeout(toast.id); toast.id = setTimeout(() => (t.style.display = "none"), 1800);
+}
+
+/* undo / redo */
+const hist = []; let hi = -1;
+const snap = () => JSON.stringify({ c: S.clips, t: S.texts });
+function commit() {
+  const s = snap(); if (hist[hi] === s) return;
+  hist.length = hi + 1; hist.push(s); hi = hist.length - 1;
+}
+function go(d) {
+  const n = hi + d;
+  if (n < 0 || n >= hist.length) return toast(d < 0 ? "Nothing to undo" : "Nothing to redo");
+  hi = n; const o = JSON.parse(hist[hi]);
+  S.clips = o.c; S.texts = o.t;
+  S.sel = Math.min(S.sel, Math.max(S.clips.length - 1, 0));
+  S.t = Math.min(S.t, total());
+  refresh();
+}
+function clearVid() { video.removeAttribute("src"); delete video.dataset.src; S.t = 0; S.playing = false; }
+function refresh() {
+  renderTrack(); renderBar();
+  if (S.clips.length) seek(S.t); else { clearVid(); ui(); }
+}
+
+function clipAt(t) {
+  let acc = 0;
+  for (let i = 0; i < S.clips.length; i++) {
+    acc += dur(S.clips[i]);
+    if (t < acc || i === S.clips.length - 1) return i;
+  }
+  return 0;
+}
+
+function look(c) {
+  video.style.filter = FILTERS[c.fi][1] + ` brightness(${c.br}%) contrast(${c.co}%) saturate(${c.sa}%)`;
+  video.style.transform = `rotate(${c.rot}deg) scale(${c.flip ? -c.sc / 100 : c.sc / 100}, ${c.sc / 100})`;
+  video.style.opacity = c.op / 100;
+  video.volume = c.vol / 100;
+}
+
+function fit() {
+  const st = $("stage"), r = RATIOS[ratioI];
+  const sw = st.clientWidth - 28, sh = st.clientHeight - 12;
+  let w = sw, h = (w * r[2]) / r[1];
+  if (h > sh) { h = sh; w = (h * r[1]) / r[2]; }
+  frame.style.width = Math.max(w, 0) + "px";
+  frame.style.height = Math.max(h, 0) + "px";
+}
+
+function show(i, srcTime, autoplay) {
+  const c = S.clips[i]; if (!c) return;
+  S.cur = i;
+  const apply = () => {
+    video.playbackRate = c.speed; look(c);
+    video.currentTime = srcTime;
+    if (autoplay) video.play().catch(() => {});
+  };
+  if (video.dataset.src !== c.src) {
+    video.dataset.src = c.src; video.src = c.src; video.onloadedmetadata = apply;
+  } else apply();
+}
+
+function seek(t, autoplay) {
+  if (!S.clips.length) return;
+  S.t = Math.max(0, Math.min(t, total()));
+  const i = clipAt(S.t), c = S.clips[i];
+  S.sel = i;
+  show(i, c.in + (S.t - startOf(i)) * c.speed, autoplay);
+  ui();
+}
+
+function ui() {
+  $("time").textContent = fmt(S.t) + " / " + fmt(total());
+  $("empty").style.display = S.clips.length ? "none" : "grid";
+  $("playBtn").textContent = S.playing ? "❚❚" : "▶";
+  const c = cur();
+  $("info").textContent = c ? c.speed + "x · " + FILTERS[c.fi][0] : "";
+  tl.innerHTML = S.texts.map((x, i) => [x, i])
+    .filter(([x]) => S.t >= x.start && S.t <= x.start + x.dur)
+    .map(([x, i]) => `<span data-i="${i}" style="left:${x.x}%;top:${x.y}%;color:${x.color};font-size:${x.size}px">${x.text.replace(/</g, "&lt;")}</span>`)
+    .join("");
+  S.ignore = true; scroller.scrollLeft = S.t * PPS;
+  setTimeout(() => (S.ignore = false), 30);
+}
+
+function renderTrack() {
+  track.innerHTML = "";
+  S.clips.forEach((c, i) => {
+    const d = document.createElement("div");
+    d.className = "clip" + (i === S.sel ? " sel" : "");
+    d.style.width = dur(c) * PPS + "px";
+    d.textContent = c.name;
+    d.onclick = () => { S.sel = i; renderTrack(); renderBar(); ui(); };
+    track.appendChild(d);
+  });
+  const add = document.createElement("button");
+  add.className = "add"; add.textContent = "＋";
+  add.onclick = () => $("file").click();
+  track.appendChild(add);
+  textrow.innerHTML = S.texts.map((x) =>
+    `<div class="pill" style="left:calc(50vw + ${x.start * PPS}px);width:${x.dur * PPS}px">${x.text.replace(/</g, "&lt;")}</div>`).join("");
+}
+
+function renderBar() {
+  const c = cur(), back = ["back", "⬅️", "Back"];
+  let items = [];
+  if (mode === "main") items = [["edit", "✂️", "Edit"], ["text", "🔤", "Text"], ["filter", "🎨", "Filters"], ["adjust", "🎚️", "Adjust"], ["ratio", "📐", "Ratio"]];
+  if (mode === "edit") items = [back, ["split", "✂️", "Split"], ["cutL", "⏮️", "Trim start"], ["cutR", "⏭️", "Trim end"],
+    ["speed", "⚡", "Speed"], ["rotate", "🔄", "Rotate"], ["mirror", "↔️", "Mirror"], ["dup", "📋", "Duplicate"], ["del", "🗑️", "Delete"]];
+  if (mode === "text") items = [back, ["tadd", "➕", "Add text"], ["tedit", "✏️", "Edit"], ["tcolor", "🎨", "Color"],
+    ["tbig", "🔠", "Bigger"], ["tsmall", "🔡", "Smaller"], ["tlong", "⏩", "Longer"], ["tshort", "⏪", "Shorter"], ["tdel", "🗑️", "Delete"]];
+  if (mode === "filter") items = [back, ...FILTERS.map((f, i) => ["f" + i, "🖼️", f[0], c && c.fi === i])];
+  if (mode === "adjust") items = [back];
+  if (mode === "ratio") items = [back, ...RATIOS.map((r, i) => ["r" + i, "▭", r[0], ratioI === i])];
+  bar.innerHTML = items.map(([k, ic, l, on]) => `<button data-k="${k}" class="${on ? "on" : ""}"><i>${ic}</i>${l}</button>`).join("");
+  panel.innerHTML = mode === "adjust" && c
+    ? SLIDERS.map(([k, l, mn, mx]) => `<label><span>${l}</span><input type="range" min="${mn}" max="${mx}" value="${c[k]}" data-k="${k}"></label>`).join("") : "";
+  panel.style.display = panel.innerHTML ? "block" : "none";
+  fit();
+}
+
+panel.oninput = (e) => { const c = cur(), k = e.target.dataset.k; if (c && k) { c[k] = +e.target.value; look(c); } };
+panel.onchange = () => commit();
+
+const activeText = () => S.texts.find((x) => S.t >= x.start && S.t <= x.start + x.dur);
+
+bar.onclick = (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  const k = b.dataset.k, c = cur();
+  if (["edit", "text", "filter", "adjust", "ratio"].includes(k)) {
+    if (!c && k !== "text" && k !== "ratio") return toast("Add a video first");
+    mode = k;
+  }
+  else if (k === "back") mode = "main";
+  else if (/^f\d+$/.test(k)) { c.fi = +k.slice(1); look(c); }
+  else if (/^r\d+$/.test(k)) { ratioI = +k.slice(1); }
+  else if (["split", "cutL", "cutR"].includes(k)) {
+    const i = clipAt(S.t), cl = S.clips[i];
+    const s = cl.in + (S.t - startOf(i)) * cl.speed;
+    if (s - cl.in < 0.2 || cl.out - s < 0.2) return toast("Move the line inside the clip");
+    const st = startOf(i);
+    if (k === "split") S.clips.splice(i, 1, { ...cl, out: s }, { ...cl, in: s });
+    if (k === "cutL") { cl.in = s; S.t = st; }
+    if (k === "cutR") { cl.out = s; }
+    S.sel = i;
+  }
+  else if (k === "speed") { c.speed = SPEEDS[(SPEEDS.indexOf(c.speed) + 1) % SPEEDS.length]; video.playbackRate = c.speed; }
+  else if (k === "rotate") { c.rot = (c.rot + 90) % 360; look(c); }
+  else if (k === "mirror") { c.flip = !c.flip; look(c); }
+  else if (k === "dup") { S.clips.splice(S.sel + 1, 0, { ...c }); }
+  else if (k === "del") { S.clips.splice(S.sel, 1); S.sel = 0; }
+  else if (k === "tadd") {
+    const text = prompt("Type your text"); if (!text) return;
+    S.texts.push({ text, start: S.t, dur: 3, color: "#ffffff", size: 28, x: 50, y: 50 });
+    toast("Drag the text on the video to move it");
+  }
+  else if (k.startsWith("t")) {
+    const x = activeText();
+    if (!x) return toast("Move the line over a text");
+    if (k === "tedit") { const n = prompt("Edit text", x.text); if (n) x.text = n; }
+    if (k === "tcolor") x.color = COLORS[(COLORS.indexOf(x.color) + 1) % COLORS.length];
+    if (k === "tbig") x.size = Math.min(x.size + 4, 70);
+    if (k === "tsmall") x.size = Math.max(x.size - 4, 12);
+    if (k === "tlong") x.dur += 1;
+    if (k === "tshort") x.dur = Math.max(1, x.dur - 1);
+    if (k === "tdel") S.texts.splice(S.texts.indexOf(x), 1);
+  }
+  commit(); renderTrack(); renderBar();
+  if (S.clips.length) seek(S.t); else { clearVid(); ui(); }
+};
+
+/* drag text on the video */
+let drag = null;
+tl.onpointerdown = (e) => {
+  const s = e.target.closest("span"); if (!s) return;
+  drag = S.texts[+s.dataset.i]; drag.el = s; s.setPointerCapture(e.pointerId);
+};
+tl.onpointermove = (e) => {
+  if (!drag) return;
+  const r = frame.getBoundingClientRect();
+  drag.x = Math.round(Math.max(5, Math.min(95, ((e.clientX - r.left) / r.width) * 100)));
+  drag.y = Math.round(Math.max(5, Math.min(95, ((e.clientY - r.top) / r.height) * 100)));
+  drag.el.style.left = drag.x + "%"; drag.el.style.top = drag.y + "%";
+};
+tl.onpointerup = () => { if (drag) { delete drag.el; drag = null; commit(); } };
+
+function loop() {
+  if (S.playing) {
+    const c = S.clips[S.cur];
+    if (video.currentTime >= c.out - 0.05 || video.ended) {
+      if (S.cur < S.clips.length - 1) show(S.cur + 1, S.clips[S.cur + 1].in, true);
+      else { S.playing = false; video.pause(); }
+    } else S.t = startOf(S.cur) + (video.currentTime - c.in) / c.speed;
+    S.sel = S.cur; ui();
+  }
+  requestAnimationFrame(loop);
+}
+
+scroller.addEventListener("scroll", () => { if (S.ignore || S.playing) return; seek(scroller.scrollLeft / PPS); });
+
+$("playBtn").onclick = () => {
+  if (!S.clips.length) return;
+  if (S.playing) { S.playing = false; video.pause(); }
+  else {
+    if (S.t >= total() - 0.1) S.t = 0;
+    S.playing = true;
+    const i = clipAt(S.t), c = S.clips[i];
+    show(i, c.in + (S.t - startOf(i)) * c.speed, true);
+  }
+  ui();
+};
+
+$("file").onchange = (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  const src = URL.createObjectURL(f), v = document.createElement("video");
+  v.src = src;
+  v.onloadedmetadata = () => {
+    S.clips.push({ src, name: f.name, in: 0, out: v.duration, speed: 1, fi: 0,
+      br: 100, co: 100, sa: 100, sc: 100, op: 100, vol: 100, rot: 0, flip: false });
+    commit(); renderTrack();
+    if (S.clips.length === 1) seek(0); else ui();
+    renderBar();
+  };
+  e.target.value = "";
+};
+
+$("undoBtn").onclick = () => go(-1);
+$("redoBtn").onclick = () => go(1);
+$("exportBtn").onclick = () => toast("Export comes in the next step");
+window.addEventListener("resize", fit);
+
+commit(); renderTrack(); renderBar(); ui(); loop();
+</script>
+</body>
+  </html>
