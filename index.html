@@ -301,7 +301,7 @@ tl.onpointermove = (e) => {
 tl.onpointerup = () => { if (drag) { delete drag.el; drag = null; commit(); } };
 
 function loop() {
-  if (S.playing) {
+  if (S.playing && !exporting) {
     const c = S.clips[S.cur];
     if (video.currentTime >= c.out - 0.05 || video.ended) {
       if (S.cur < S.clips.length - 1) show(S.cur + 1, S.clips[S.cur + 1].in, true);
@@ -312,10 +312,10 @@ function loop() {
   requestAnimationFrame(loop);
 }
 
-scroller.addEventListener("scroll", () => { if (S.ignore || S.playing) return; seek(scroller.scrollLeft / PPS); });
+scroller.addEventListener("scroll", () => { if (S.ignore || S.playing || exporting) return; seek(scroller.scrollLeft / PPS); });
 
 $("playBtn").onclick = () => {
-  if (!S.clips.length) return;
+  if (!S.clips.length || exporting) return;
   if (S.playing) { S.playing = false; video.pause(); }
   else {
     if (S.t >= total() - 0.1) S.t = 0;
@@ -342,10 +342,101 @@ $("file").onchange = (e) => {
 
 $("undoBtn").onclick = () => go(-1);
 $("redoBtn").onclick = () => go(1);
-$("exportBtn").onclick = () => toast("Export comes in the next step");
-window.addEventListener("resize", fit);
 
+/* ---------- EXPORT (no watermark) ---------- */
+let AC = null, srcNode = null, exporting = false;
+
+function drawFrame(ctx, cw, ch) {
+  ctx.fillStyle = "#000"; ctx.fillRect(0, 0, cw, ch);
+  const c = S.clips[S.cur], vw = video.videoWidth, vh = video.videoHeight;
+  if (!c || !vw) return;
+  const s = Math.min(cw / vw, ch / vh), w = vw * s, h = vh * s;
+  ctx.save();
+  ctx.filter = FILTERS[c.fi][1] + ` brightness(${c.br}%) contrast(${c.co}%) saturate(${c.sa}%)`;
+  ctx.globalAlpha = c.op / 100;
+  ctx.translate(cw / 2, ch / 2);
+  ctx.rotate((c.rot * Math.PI) / 180);
+  ctx.scale((c.flip ? -1 : 1) * c.sc / 100, c.sc / 100);
+  ctx.drawImage(video, -w / 2, -h / 2, w, h);
+  ctx.restore();
+  const k = cw / frame.clientWidth;
+  S.texts.filter((x) => S.t >= x.start && S.t <= x.start + x.dur).forEach((x) => {
+    ctx.save();
+    ctx.font = `700 ${x.size * k}px system-ui, sans-serif`;
+    ctx.fillStyle = x.color; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.shadowColor = "rgba(0,0,0,.7)"; ctx.shadowBlur = 8 * k;
+    ctx.fillText(x.text, (x.x / 100) * cw, (x.y / 100) * ch);
+    ctx.restore();
+  });
+}
+
+$("exportBtn").onclick = async () => {
+  if (exporting) return;
+  if (!S.clips.length) return toast("Add a video first");
+  if (!window.MediaRecorder) return toast("Export not supported here");
+  exporting = true; S.playing = false; video.pause();
+  const r = RATIOS[ratioI];
+  let cw, ch;
+  if (r[1] >= r[2]) { ch = 720; cw = Math.round((720 * r[1]) / r[2] / 2) * 2; }
+  else { cw = 720; ch = Math.round((720 * r[2]) / r[1] / 2) * 2; }
+  const cv = document.createElement("canvas"); cv.width = cw; cv.height = ch;
+  const ctx = cv.getContext("2d");
+  const stream = cv.captureStream(30);
+  try {
+    AC = AC || new (window.AudioContext || window.webkitAudioContext)();
+    if (!srcNode) { srcNode = AC.createMediaElementSource(video); srcNode.connect(AC.destination); }
+    const dest = AC.createMediaStreamDestination(); srcNode.connect(dest);
+    dest.stream.getAudioTracks().forEach((t) => stream.addTrack(t));
+    await AC.resume();
+  } catch (err) {}
+  const mime = ["video/mp4;codecs=avc1", "video/mp4", "video/webm;codecs=vp9", "video/webm"]
+    .find((m) => MediaRecorder.isTypeSupported(m));
+  const ext = mime.includes("mp4") ? "mp4" : "webm";
+  const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 6000000 });
+  const chunks = [];
+  rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+  const stopped = new Promise((res) => (rec.onstop = res));
+  try {
+    toast("Exporting... keep the app open");
+    S.t = 0; show(0, S.clips[0].in, false);
+    await new Promise((res) => setTimeout(res, 500));
+    rec.start(500); show(0, S.clips[0].in, true);
+    await new Promise((res) => {
+      const tick = () => {
+        const c = S.clips[S.cur];
+        if (video.currentTime >= c.out - 0.05 || video.ended) {
+          if (S.cur < S.clips.length - 1) show(S.cur + 1, S.clips[S.cur + 1].in, true);
+          else return res();
+        } else S.t = startOf(S.cur) + (video.currentTime - c.in) / c.speed;
+        drawFrame(ctx, cw, ch);
+        $("time").textContent = "Exporting " + Math.min(99, Math.round((S.t / total()) * 100)) + "%";
+        requestAnimationFrame(tick);
+      };
+      tick();
+    });
+    rec.stop(); video.pause(); await stopped;
+    const blob = new Blob(chunks, { type: mime.split(";")[0] });
+    const name = "bolina-" + Date.now() + "." + ext;
+    const P = window.Capacitor && window.Capacitor.Plugins;
+    if (P && P.Filesystem && P.Share) {
+      const b64 = await new Promise((res) => {
+        const fr = new FileReader(); fr.onload = () => res(fr.result.split(",")[1]); fr.readAsDataURL(blob);
+      });
+      const f = await P.Filesystem.writeFile({ path: name, data: b64, directory: "CACHE" });
+      await P.Share.share({ title: "Bolina Studio video", url: f.uri });
+    } else {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob); a.download = name; a.click();
+    }
+    toast("Export done");
+  } catch (err) {
+    toast("Export failed: " + (err.message || err));
+  }
+  exporting = false; S.t = 0; refresh();
+};
+
+window.addEventListener("resize", fit);
 commit(); renderTrack(); renderBar(); ui(); loop();
 </script>
 </body>
-  </html>
+</html>
